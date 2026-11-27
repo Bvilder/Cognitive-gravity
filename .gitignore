@@ -1,0 +1,10 @@
+node_modules
+dist
+.env.local
+.DS_Store
+*.log
+
+# 本地测试/调试产物
+.playwright-cli/
+*.yaml
+trail.png

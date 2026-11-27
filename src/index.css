@@ -1,0 +1,717 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  /* ===== 设计令牌 v3：产品化 · 克制 ===== */
+  /* 四星域色降级为「数据标签色」——小面积用于区分数据，不做背景光污染 */
+  /* 颜色通道用空格分隔，才能同时支持 rgb(var(--x)) 和 rgb(var(--x) / alpha) */
+  --c-mind: 110 155 235;
+  --c-body: 90 200 170;
+  --c-spirit: 165 140 225;
+  --c-vocation: 230 175 110;
+
+  /* 中性色阶（主色为冷白，一个品牌强调色） */
+  --c-text-hi: 236 240 248;
+  --c-text-mid: 152 162 182;
+  --c-text-low: 108 116 136;
+  --c-brand: 111 165 230;
+
+  /* 表面 / 描边 / 阴影（平整，不高亮） */
+  --surface-card: rgba(19, 23, 34, 0.9);
+  --surface-elevated: rgba(26, 31, 44, 0.96);
+  --border-soft: rgba(255, 255, 255, 0.07);
+  --border-glow: rgba(255, 255, 255, 0.14);
+
+  /* 圆角（收敛，利落） */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #0b0e17;
+  overflow: hidden;
+}
+
+/* 全局禁用触摸滚动 / 长按菜单 / 文本选择 —— 保证手机端拖拽丝滑 */
+body {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  color: rgb(var(--c-text-hi));
+  font-family: 'HarmonyOS Sans', 'PingFang SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: auto;
+  caret-color: rgb(var(--c-text-hi));
+}
+
+::selection {
+  background: rgba(111, 180, 255, 0.28);
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* ============ 表面（平整、克制，靠边框和留白分区）============ */
+.glass {
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+}
+.glass-deep {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+}
+
+/* ============ 数据标签色文字（无光晕，克制）============ */
+.neon { color: rgb(var(--c-text-hi)); }
+.neon-mind { color: rgb(var(--c-mind)); }
+.neon-body { color: rgb(var(--c-body)); }
+.neon-spirit { color: rgb(var(--c-spirit)); }
+.neon-vocation { color: rgb(var(--c-vocation)); }
+.neon-rose { color: #f0a8b0; }
+
+/* ============ 通用可点元素反馈（统一 hover/active 手感）============ */
+button {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+
+/* 进度条统一的圆润过渡（供任意彩色进度条复用） */
+.bar-track {
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  border-radius: 9999px;
+}
+.bar-fill {
+  border-radius: 9999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease;
+  box-shadow: 0 0 10px currentColor;
+}
+
+/* ============ 象限星云（DOM 层：径向渐变 + blur + 旋转）============ */
+.nebula {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(26px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.6s ease;
+}
+.nebula::before {
+  content: '';
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: inherit;
+  opacity: 0.55;
+}
+.nebula-spin {
+  animation: nebula-rotate linear infinite;
+}
+@keyframes nebula-rotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* 行动象限呼吸提示环 */
+.nebula-ring {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: ring-breathe 2.6s ease-in-out infinite;
+}
+@keyframes ring-breathe {
+  0%, 100% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.92); }
+  50%      { opacity: 0.7;  transform: translate(-50%, -50%) scale(1.08); }
+}
+
+/* 象限标签 */
+.nebula-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  pointer-events: none;
+  transition: color 0.4s ease, text-shadow 0.4s ease;
+}
+
+/* 象限升级发光脉冲 */
+.level-up-pulse {
+  animation: level-up 1.2s ease-out 2;
+}
+@keyframes level-up {
+  0% { transform: translate(-50%, -50%) scale(1); filter: brightness(1); }
+  35% { transform: translate(-50%, -50%) scale(1.35); filter: brightness(2.2); }
+  100% { transform: translate(-50%, -50%) scale(1); filter: brightness(1); }
+}
+
+/* ============ 动画：毛玻璃面板进入 ============ */
+@keyframes fade-up {
+  0% { opacity: 0; transform: translateY(16px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up { animation: fade-up 0.5s ease-out both; }
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.animate-sheet-up {
+  animation: sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ============ 星图考古 · 介绍动画 ============ */
+/* 遮罩淡入 */
+@keyframes arch-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.arch-overlay { animation: arch-fade 0.4s ease-out both; }
+
+/* 标题逐字浮现 */
+@keyframes arch-title-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(6px); }
+  60% { opacity: 1; transform: translateY(0) scale(1.03); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+.arch-title { animation: arch-title-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 遗址土丘浮现 */
+@keyframes arch-mound-in {
+  0% { opacity: 0; transform: translateY(20px) scale(0.9); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.arch-mound { animation: arch-mound-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 出土星光闪烁 */
+@keyframes arch-sparkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.arch-sparkle { animation: arch-sparkle 1.6s ease-in-out infinite; }
+
+/* 文字段落淡入（可叠加延迟） */
+@keyframes arch-line-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.arch-line { animation: arch-line-in 0.5s ease-out both; }
+
+/* 挖掘镐的敲击 */
+@keyframes arch-pick {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-18deg); }
+  40% { transform: rotate(12deg); }
+  60% { transform: rotate(-10deg); }
+  80% { transform: rotate(6deg); }
+}
+.arch-pick { animation: arch-pick 1.4s ease-in-out infinite; }
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.animate-pop-in {
+  animation: pop-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 居中缩放淡入（用于 flex 居中容器内的弹窗，不含位移，避免错位） */
+@keyframes pop-scale {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+.animate-pop-scale {
+  animation: pop-scale 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 星球诞生仪式动画 */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes birth-pop {
+  0% { transform: scale(0.3); opacity: 0.2; filter: brightness(0.5); }
+  55% { transform: scale(1.18); opacity: 1; filter: brightness(1.8); }
+  100% { transform: scale(1); opacity: 1; filter: brightness(1); }
+}
+
+/* 轻量星空闪烁 */
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.9; }
+}
+
+/* 扫描线 / 全息氛围（极轻微，更柔和的科技感） */
+.holo-scan::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.01) 0px,
+    rgba(255, 255, 255, 0.01) 1px,
+    transparent 2px,
+    transparent 4px
+  );
+  z-index: 50;
+  mix-blend-mode: overlay;
+}
+
+/* ============ 星灵节点 ============ */
+.spirit-node {
+  transform: translate(-50%, -50%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+  animation: node-fade 0.5s ease-out both;
+}
+.spirit-node:hover {
+  transform: translate(-50%, -50%) scale(1.28);
+  z-index: 40;
+  filter: drop-shadow(0 0 14px currentColor);
+}
+.spirit-node:active {
+  transform: translate(-50%, -50%) scale(0.93);
+}
+@keyframes node-fade {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.spirit-orb {
+  animation: orb-float 3.4s ease-in-out infinite;
+  transition: filter 0.2s ease;
+}
+.spirit-node:hover .spirit-orb {
+  filter: brightness(1.4) saturate(1.15);
+}
+@keyframes orb-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-4px) scale(1.06); }
+}
+
+/* ============ 通用淡入（不干扰 transform 定位）============ */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.fade-in { animation: fade-in 0.25s ease-out both; }
+
+/* ============ 弹窗/抽屉进入缓动统一 ============ */
+.animate-sheet-up {
+  animation: sheet-up 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-pop-scale {
+  animation: pop-scale 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ============ 按钮系统（实色/描边，无发光）============ */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: rgb(var(--c-brand));
+  color: #0b0e17;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  transition: background 0.18s ease, transform 0.15s ease;
+}
+.btn-primary:hover { background: rgb(var(--c-brand) / 0.85); }
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled { opacity: 0.4; }
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgb(var(--c-text-mid));
+  border-radius: var(--radius-sm);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.07); color: rgb(var(--c-text-hi)); }
+.btn-ghost:active { transform: scale(0.98); }
+
+/* ============ 中心星球：保留轻微呼吸（核心隐喻，但收敛）============ */
+.star-halo { animation: star-halo-breathe 5s ease-in-out infinite; }
+@keyframes star-halo-breathe {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50%      { opacity: 0.7; transform: scale(1.05); }
+}
+.star-orbit { animation: star-orbit-spin 26s linear infinite; transform-origin: center; }
+@keyframes star-orbit-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.orb-ring { animation: orb-ring-spin 18s linear infinite; transform-origin: center; }
+@keyframes orb-ring-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* ============ 弹窗头部：平整分区（无光晕）============ */
+.panel-head-glow {
+  position: relative;
+  border-bottom: 1px solid var(--border-soft);
+}
+.panel-head-glow::before { display: none; }
+
+/* ============ 卡片：左侧色条（数据标签色，替代顶部发光）============ */
+.card-accent { position: relative; }
+.card-accent::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: var(--accent, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* ============ 标签胶囊（平整）============ */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 10px;
+  line-height: 1.5;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ============ 可交互卡片 hover（克制）============ */
+.card-hover { transition: border-color 0.18s ease, background 0.18s ease; }
+.card-hover:hover { border-color: var(--border-glow); }
+.card-hover:active { transform: scale(0.99); }
+
+/* ============ 顶部 HUD 信息卡（平整）============ */
+.hud-card {
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+}
+
+/* ================================================================
+   ★ 产品化面板组件（洞察档案 / 心情日志 / 休息身体 / 目标习惯）
+   ================================================================ */
+
+/* 分区标题（替代诗意文案） */
+.section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-text-mid));
+  text-transform: uppercase;
+}
+
+/* 概览数字条 */
+.stat-row { display: flex; gap: 8px; }
+.stat-box {
+  flex: 1;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.stat-num { font-size: 20px; font-weight: 600; color: rgb(var(--c-text-hi)); line-height: 1.2; }
+.stat-label { font-size: 10px; color: rgb(var(--c-text-low)); margin-top: 2px; }
+
+/* 数据卡（平整，左侧色条） */
+.data-card {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* 热力图格子 */
+.heat-cell { border-radius: 2px; aspect-ratio: 1; }
+.heat-cell:hover { outline: 1px solid rgb(var(--c-text-mid)); }
+
+/* 进度条（无发光） */
+.progress-track { background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+
+/* 情绪选择按钮 */
+.mood-btn {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 4px;
+  background: rgba(255, 255, 255, 0.02);
+  color: rgb(var(--c-text-mid));
+  font-size: 11px;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.mood-btn:hover { border-color: var(--border-glow); }
+.mood-btn.active { color: rgb(var(--c-text-hi)); border-color: currentColor; }
+
+/* 清单项 */
+.check-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.check-box {
+  width: 16px; height: 16px; flex-shrink: 0;
+  border: 1px solid rgb(var(--c-text-low));
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px;
+  color: transparent;
+  transition: all 0.15s ease;
+}
+.check-box.done { background: rgb(var(--c-brand)); border-color: rgb(var(--c-brand)); color: #0b0e17; }
+
+/* 周历格 */
+.day-cell {
+  flex: 1;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  border: 1px solid var(--border-soft);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px;
+  color: rgb(var(--c-text-low));
+}
+.day-cell.filled { background: rgb(var(--c-brand) / 0.28); border-color: rgb(var(--c-brand) / 0.5); color: rgb(var(--c-text-hi)); }
+
+/* 洞察卡的证据文字 */
+.evidence { font-size: 11px; color: rgb(var(--c-text-mid)); line-height: 1.6; }
+
+/* ============ 练习动画 ============ */
+/* 呼吸光球：缓慢脉动（JS 控制主要缩放，这里加柔和光晕呼吸） */
+.breathe-orb { animation: breathe-glow 6s ease-in-out infinite; }
+@keyframes breathe-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.15); }
+}
+/* 渐进放松：光球轻微呼吸（主要缩放由 JS 控制） */
+.relax-orb { animation: relax-glow 5s ease-in-out infinite; }
+@keyframes relax-glow {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+/* 思绪清空：文字向上飘散消失 */
+.thought-fly { animation: thought-fly 1.4s ease-out forwards; }
+@keyframes thought-fly {
+  0% { transform: translateY(20px) scale(1); opacity: 1; filter: blur(0); }
+  60% { opacity: 0.8; filter: blur(2px); }
+  100% { transform: translateY(-50px) scale(0.7); opacity: 0; filter: blur(8px); }
+}
+
+/* ============ 高级感动效：内容浮现 ============ */
+.rise-in { animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 逐条揭晓延迟（洞察卡用） */
+.rise-in:nth-child(1) { animation-delay: 0.05s; }
+.rise-in:nth-child(2) { animation-delay: 0.1s; }
+.rise-in:nth-child(3) { animation-delay: 0.15s; }
+.rise-in:nth-child(4) { animation-delay: 0.2s; }
+.rise-in:nth-child(5) { animation-delay: 0.25s; }
+
+/* 星灵形象图：柔和浮动 */
+.spirit-avatar { animation: avatar-float 6s ease-in-out infinite; }
+@keyframes avatar-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+/* 记录反馈：星域点亮涟漪 */
+.mood-ripple { animation: mood-ripple 0.8s ease-out; }
+@keyframes mood-ripple {
+  from { transform: scale(0.6); opacity: 0.9; }
+  to { transform: scale(1.8); opacity: 0; }
+}
+
+/* ============ 心情日志：记录仪式的双层涟漪 + 文字浮现 ============ */
+.mood-ceremony-ripple {
+  width: 120px; height: 120px;
+  animation: mood-ceremony 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mood-ceremony {
+  0% { transform: scale(0.3); opacity: 0.9; }
+  100% { transform: scale(5); opacity: 0; }
+}
+.mood-ceremony-word { animation: mood-word 1.8s ease-out forwards; }
+@keyframes mood-word {
+  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
+  25% { opacity: 1; transform: translateY(0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+
+/* 心情天气图格子生长 */
+.heat-grow { animation: heat-grow 0.4s ease-out both; }
+@keyframes heat-grow {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ============ 成就庆祝弹层 ============ */
+.achievement-celebrate { animation: achieve-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes achieve-pop {
+  from { opacity: 0; transform: scale(0.85) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.achievement-glow { animation: achieve-glow 2.5s ease-in-out infinite; }
+@keyframes achieve-glow {
+  0%, 100% { box-shadow: 0 0 30px currentColor; }
+  50% { box-shadow: 0 0 50px currentColor; }
+}
+
+/* ============ 漂流瓶 ============ */
+.bottle-float {
+  animation: bottle-float 3.5s ease-in-out infinite;
+}
+@keyframes bottle-float {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50%      { transform: translateY(-12px) rotate(4deg); }
+}
+.bottle-fly-out {
+  animation: bottle-fly-out 2.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes bottle-fly-out {
+  0%   { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+  100% { transform: translate(28vw, -55vh) rotate(-40deg) scale(0.35); opacity: 0; }
+}
+.bottle-fly-in {
+  animation: bottle-fly-in 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes bottle-fly-in {
+  0%   { transform: translate(0, -60vh) rotate(18deg) scale(0.45); opacity: 0; }
+  65%  { transform: translate(0, 7vh) rotate(-4deg) scale(1.06); opacity: 1; }
+  82%  { transform: translate(0, -2vh) rotate(2deg) scale(0.97); }
+  100% { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+}
+
+/* ===== 功能可视化（引导 Hero / 光球 / 星图） ===== */
+.feature-hero {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  background-blend-mode: screen;
+}
+.mood-orb {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transform: translateY(0) scale(1);
+  transition: transform 0.22s cubic-bezier(0.22,1,0.36,1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.mood-orb:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+.mood-orb:active {
+  transform: scale(0.96);
+}
+.mini-star-pulse {
+  animation: mini-star-pulse 3s ease-in-out infinite;
+}
+@keyframes mini-star-pulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.45; }
+}
+
+/* ===== 星灵横向轨道 ===== */
+.orbit-track {
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  cursor: grab;
+  user-select: none;
+}
+.orbit-track:active {
+  cursor: grabbing;
+}
+.orbit-slide {
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.orbit-card {
+  will-change: transform, opacity;
+}
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes orbit-info-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.orbit-info {
+  animation: orbit-info-in 380ms ease both;
+}
+@keyframes star-twinkle {
+  0%, 100% { opacity: calc(var(--o, 0.5) * 0.34); }
+  50% { opacity: var(--o, 0.5); }
+}
+
+/* ===== 首次进入：此刻引导气泡 ===== */
+.quiz-hint-bubble {
+  animation: quiz-hint-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both, quiz-hint-float 3.2s ease-in-out 520ms infinite;
+}
+@keyframes quiz-hint-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes quiz-hint-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
+}
+
+/* ===== 星灵专属能力解锁动效 ===== */
+.ability-unlock-pop {
+  animation: ability-unlock-pop 3.4s ease both;
+}
+@keyframes ability-unlock-pop {
+  0%   { opacity: 0; }
+  12%  { opacity: 1; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+.ability-unlock-card {
+  animation: ability-unlock-card 3.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ability-unlock-card {
+  0%   { opacity: 0; transform: scale(0.6) translateY(18px); }
+  14%  { opacity: 1; transform: scale(1.06) translateY(0); }
+  22%  { transform: scale(1) translateY(0); }
+  82%  { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.94) translateY(-8px); }
+}
+.ability-unlock-ring {
+  animation: ability-unlock-ring 1.6s ease-out 2;
+}
+@keyframes ability-unlock-ring {
+  0%   { opacity: 0.8; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
