@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import LiveGalaxy from '../components/LiveGalaxy.jsx';
 import ExitMenu from '../components/ExitMenu.jsx';
 import SpiritChatSheet from '../components/SpiritChatSheet.jsx';
@@ -14,6 +14,7 @@ import { SPIRIT_KEYS } from '../logic/spirits.js';
 import { loadSpirits } from '../logic/spiritStore.js';
 import { loadProgress, renameStar } from '../logic/progressStore.js';
 import { starColorById } from '../logic/star.js';
+import { getZhihuSession, buildGalaxyFromZhihu, logoutZhihu } from '../logic/zhihuAuth.js';
 
 const INTRO_KEY = 'cgc.intro.v1';
 const QUIZ_HINT_KEY = 'cgc.quiz.hint.v1'; // 首次进入引导用户使用「此刻」
@@ -42,6 +43,38 @@ export default function GalaxyHomePage({ onExit }) {
     try { return !window.localStorage.getItem(QUIZ_HINT_KEY); } catch { return false; }
   });
   const [todayDone, setTodayDone] = useState(() => todayRecorded());
+  const [zhihu, setZhihu] = useState({ loggedIn: false, profile: null });
+
+  // 知乎登录态 + 授权即入驻（一次性）。未配置/未登录时静默跳过，不影响本地体验。
+  const onboardedRef = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const session = await getZhihuSession();
+      if (!alive) return;
+      if (!session.loggedIn) return;
+      setZhihu({ loggedIn: true, profile: session.profile || null });
+
+      const onboardKey = `cgc.zhihu.onboarded.v1:${session.profile?.uid || 'anon'}`;
+      let done = false;
+      try { done = !!window.localStorage.getItem(onboardKey); } catch {}
+      if (done || onboardedRef.current) return;
+      onboardedRef.current = true;
+
+      const seeded = await buildGalaxyFromZhihu();
+      if (!alive || !seeded) return;
+      // 用知乎数据给四星域做一次温和的初始 impression（每域最多一次）
+      try {
+        const { imprint } = await import('../logic/galaxyStore.js');
+        Object.entries(seeded.intensity).forEach(([domain, strength]) => {
+          if (strength > 0.8) imprint({ text: '来自知乎的共鸣', emotion: 'happy', domain });
+        });
+        window.localStorage.setItem(onboardKey, '1');
+        setSummary(galaxySummary());
+      } catch {}
+    })();
+    return () => { alive = false; };
+  }, []);
 
   const star = progress.star || { name: '我的星球', colorId: 'azure' };
   const starColor = starColorById(star.colorId);
@@ -108,6 +141,18 @@ export default function GalaxyHomePage({ onExit }) {
             <span className="min-w-0">
               <span className="block truncate text-[12px] font-semibold text-gray-100">{star.name} · 第 {summary.days} 天</span>
               <span className="block text-[10px] text-gray-500">{todayDone ? '✓ 今天已记录' : '✦ 今日还没记录'} · {summary.stars.length} 颗星</span>
+              {zhihu.loggedIn && zhihu.profile && (
+                <span
+                  className="mt-1 flex items-center gap-1.5"
+                  title="点击退出知乎登录"
+                  onClick={async (e) => { e.stopPropagation(); await logoutZhihu(); setZhihu({ loggedIn: false, profile: null }); }}
+                >
+                  {zhihu.profile.avatar && (
+                    <img src={zhihu.profile.avatar} alt="" className="h-3.5 w-3.5 rounded-full object-cover" />
+                  )}
+                  <span className="truncate text-[9px] text-blue-300/80">知乎 · {zhihu.profile.name}</span>
+                </span>
+              )}
             </span>
           </button>
           <ExitMenu onExit={onExit} />

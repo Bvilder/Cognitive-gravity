@@ -3,9 +3,24 @@
 // 优先调用宿主注入的 zhihu-cli 能力；未注入时使用结构化占位数据，
 // 保证漂流瓶的交互闭环可以先跑通。
 // 注入方式：window.zhihuCLI = { hotList, search, webSearch, directAnswer }
+// 三层兜底：后端代理（真实 API）→ 宿主注入 → 结构化占位数据
 // =============================================================
 
 const HOT_CACHE_KEY = 'cgc.zhihu.hotCache.v1';
+
+/** 调后端 /api/zhihu-public；凭证未配置或无网络时返回 null */
+async function viaProxy(kind, query = {}) {
+  try {
+    const params = new URLSearchParams({ kind, ...query });
+    const r = await fetch(`/api/zhihu-public?${params}`, { credentials: 'include' });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d?.error) return null;
+    return d?.Data || d?.data || d?.result || d || null;
+  } catch {
+    return null;
+  }
+}
 const HOT_TTL = 10 * 60 * 1000;
 
 function cli() {
@@ -97,6 +112,24 @@ export async function fetchHotTopics() {
   const cached = readCache();
   if (cached?.length) return cached;
 
+  // ① 后端代理：知乎开放平台真实热榜
+  const proxy = await viaProxy('hot', { limit: 4 });
+  if (proxy) {
+    const arr = Array.isArray(proxy) ? proxy : (proxy.Items || proxy.items || []);
+    const normalized = arr.map((t, i) => ({
+      id: t.id || `hot_${i}`,
+      title: t.title || t.Title || t.name || '未命名话题',
+      summary: t.summary || t.Summary || t.desc || '',
+      heat: t.heat || t.hot || t.Hot || '',
+      url: t.url || t.Url || 'https://www.zhihu.com/',
+    }));
+    if (normalized.length) {
+      writeCache(normalized);
+      return normalized;
+    }
+  }
+
+  // ② 宿主注入
   const c = cli();
   if (c?.hotList) {
     try {
@@ -121,6 +154,23 @@ export async function fetchHotTopics() {
 
 /** 知乎搜索：围绕瓶子内容找相关讨论。 */
 export async function searchZhihuDiscussions(text, limit = 3) {
+  // ① 后端代理：知乎搜索真实讨论
+  const proxy = await viaProxy('search', { query: String(text || '').slice(0, 120), limit });
+  if (proxy) {
+    const arr = Array.isArray(proxy) ? proxy : (proxy.Items || proxy.items || []);
+    const normalized = arr.map((d, i) => ({
+      id: d.id || `disc_${i}`,
+      question: d.title || d.Title || d.question || '相关问题',
+      author: d.author || d.AuthorName || '知乎用户',
+      excerpt: d.excerpt || d.summary || d.ContentText || '',
+      votes: Number(d.votes || d.VoteCount || 0),
+      comments: Number(d.comments || d.CommentCount || 0),
+      url: d.url || d.Url || 'https://www.zhihu.com/',
+    }));
+    if (normalized.length) return normalized.slice(0, limit);
+  }
+
+  // ② 宿主注入
   const c = cli();
   if (c?.search) {
     try {
@@ -143,6 +193,22 @@ export async function searchZhihuDiscussions(text, limit = 3) {
 
 /** 全网搜索：为求真瓶/直答回信补充可溯源材料。 */
 export async function searchWebSources(text, limit = 3) {
+  // ① 后端代理：全网搜索
+  const proxy = await viaProxy('global', { query: String(text || '').slice(0, 160), limit });
+  if (proxy) {
+    const arr = Array.isArray(proxy) ? proxy : (proxy.Items || proxy.items || []);
+    const normalized = arr.map((s, i) => ({
+      id: s.id || `web_${i}`,
+      title: s.title || s.Title || '相关资料',
+      source: s.source || s.Source || '公开网页',
+      excerpt: s.excerpt || s.summary || s.ContentText || '',
+      time: s.time || s.Time || '',
+      url: s.url || s.Url || '',
+    }));
+    if (normalized.length) return normalized.slice(0, limit);
+  }
+
+  // ② 宿主注入
   const c = cli();
   if (c?.webSearch) {
     try {
@@ -172,6 +238,14 @@ export async function searchWebSources(text, limit = 3) {
 
 /** 直答 Agent：如宿主提供，则生成有依据、可溯源的回答。 */
 export async function zhihuDirectAnswer(question, context = {}) {
+  // ① 后端代理：知乎直答
+  const proxy = await viaProxy('answer', { query: String(question || '').slice(0, 300) });
+  if (proxy) {
+    const text = proxy.answer || proxy.Answer || proxy.text || proxy.content || (typeof proxy === 'string' ? proxy : '');
+    if (text) return String(text);
+  }
+
+  // ② 宿主注入
   const c = cli();
   if (!c?.directAnswer) return null;
   try {

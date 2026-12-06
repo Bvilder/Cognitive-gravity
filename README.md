@@ -4,7 +4,8 @@
 
 你和四个星灵聊天、记录心情，每一句话都会雕刻你的星系：情绪落成恒星，关系长出轨道，习惯点亮星域。不是在用一个工具，是在养一片只属于你的宇宙。
 
-> 纯前端 React SPA · 接真实大模型（混元 Hy3）· 无后端也能跑（本地兜底）· PC / 手机双端
+> 知乎黑客松 S3 · 参赛赛道：**AI × 陪伴与交互**（情绪陪伴 Agent / 互动叙事）
+> React + Vite · 混元 Hy3 大模型 · 知乎 OAuth + 开放平台 · PC / 手机双端 · 无后端也能跑（本地兜底）
 
 ## 它长什么样
 
@@ -43,7 +44,9 @@
 - **Pointer Events**：统一鼠标与触摸；`touch-action:none` 禁用移动端默认滚动/长按，拖拽丝滑
 - **Web Audio API**：`sound.js` 合成提示音与漂流瓶音效，无外部资源
 - **混元 Hy3**（腾讯云 TokenHub，OpenAI 兼容协议）：真实 AI 按人设生成台词，输出 JSON
-- **本地兜底**：无 key / 超时 / 拒答 / 网络错误时自动降级到本地台词与模板，用户永远有回应
+- **知乎开放平台**：OAuth 登录 + 用户数据（创作/关注/收藏）+ 热榜/搜索/全网搜索/直答；Serverless 代理，Token 不进前端
+- **授权即入驻**：登录后用知乎公开数据初始化四星域强度，星球里带着你真实的知乎痕迹
+- **本地兜底**：无 key / 未授权 / 超时 / 拒答 / 网络错误时自动降级到本地台词与模板，用户永远有回应
 
 ## 本地运行
 
@@ -53,6 +56,32 @@ npm run dev        # 本地开发（默认 5173）
 npm run build      # 产出 dist/ 静态文件
 npm run preview    # 预览构建结果
 ```
+
+## 知乎接入（黑客松）
+
+产品已完整接入知乎开放平台的代码骨架。凭证未配置时自动降级为访客模式，所有功能照常可用。
+
+**拿凭证**：黑客松项目创建后，从赛事页面获取 App ID / App Key，并登记回调地址（`https://你的域名/api/auth-callback`）。
+
+**配置环境变量**（服务端，不进前端）：
+```
+ZHIHU_OAUTH_APP_ID=
+ZHIHU_OAUTH_APP_KEY=
+ZHIHU_OAUTH_REDIRECT_URI=https://你的域名/api/auth-callback
+ZHIHU_ACCESS_SECRET=
+VITE_ZHIHU_LOGIN_ENABLED=true     # 前端开关，凭证就绪后打开
+ZHIHU_FRONT_URL=https://你的域名   # 回调后跳回的前端地址
+```
+
+**实现的知乎能力**：
+- OAuth 登录（`GET openapi.zhihu.com/user`，只拿昵称/头像/介绍）
+- 授权即入驻：创作列表、关注、收藏 → 初始化四星域强度
+- 漂流瓶回声：热榜、知乎搜索、全网搜索、直答，三层兜底（后端代理 → 宿主注入 → 占位）
+- 所有 Token 留在服务端 HttpOnly Cookie 会话，浏览器不接触；`uid` 按 int64 无损处理
+
+> 本人全文/评论/统计接口仅限 Access Secret 所属账号，不能代授权用户读取，因此授权用户只取列表与摘要。
+
+**本地联调**：OAuth 回调需公网 HTTPS，建议直接部署 Vercel 后联调；本地 `npm run dev` 下登录入口默认隐藏。
 
 ## 配置 AI（可选）
 
@@ -80,8 +109,12 @@ VITE_AI_KEY=sk-你的key
 ```
 cognitive-gravity/
 ├── index.html
-├── vite.config.js / tailwind.config.js / postcss.config.js
-├── .env.example                # AI key 配置示例
+├── vite.config.js / tailwind.config.js / postcss.config.js / vercel.json
+├── .env.example                # 环境变量模板（AI key + 知乎 OAuth）
+├── api/                        # Serverless Functions（知乎 OAuth 与开放平台代理）
+│   ├── _zhihu.js               # 公共模块：会话/授权/数据代理
+│   ├── auth-zhihu.js / auth-callback.js / auth-me.js / auth-logout.js
+│   └── zhihu-user.js / zhihu-public.js
 └── src/
     ├── main.jsx / App.jsx      # 入口：初识页 → 活星系主界面
     ├── index.css               # 全局样式、按钮/卡片系统、动画
@@ -107,6 +140,8 @@ cognitive-gravity/
     │   ├── spiritStore.js      # 关系值 / 性格倾向 / 解锁阶段
     │   ├── moodStats.js        # 心情日志统计（心情星轨数据源）
     │   ├── bottleAi.js / bottleStore.js           # 漂流瓶 AI 回信
+    │   ├── zhihuAuth.js                          # 知乎登录态 + 授权即入驻映射
+    │   ├── zhihuClient.js                        # 知乎四能力（后端代理/宿主注入/占位三层兜底）
     │   ├── companion.js        # 对话编排、AI 失败兜底
     │   └── ...                 # 身体、愿望、关系、练习、成就、记忆等
     └── assets/                 # 星云贴图等

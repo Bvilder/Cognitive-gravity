@@ -3,6 +3,7 @@ import StarbgLite from '../components/StarbgLite.jsx';
 import { meet } from '../logic/memory.js';
 import { COMPANION } from '../logic/companion.js';
 import { SPIRITS } from '../logic/spirits.js';
+import { loginWithZhihu, loginEnabled } from '../logic/zhihuAuth.js';
 
 // 四星灵的序章卡片（简短、有人味，点题各自的背景故事）
 const ORIGIN_SPIRITS = [
@@ -72,6 +73,15 @@ export default function MeetPage({ onDone }) {
             >
               走进这片星空
             </button>
+            {loginEnabled() && (
+              <button
+                onClick={loginWithZhihu}
+                className="mt-3 w-full rounded-2xl py-3 text-[13px] font-semibold transition active:scale-[0.98]"
+                style={{ color: '#bfd6f5', background: 'rgba(21,100,255,0.14)', border: '1px solid rgba(80,150,255,0.32)' }}
+              >
+                用知乎账号进入 · 让星球先认识你
+              </button>
+            )}
             <button onClick={finish} className="mt-3 text-[11px] text-gray-600">跳过</button>
           </div>
         )}
