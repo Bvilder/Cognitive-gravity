@@ -74,7 +74,10 @@ function lowerHeaders(headers) {
 
 function getEventPath(event) {
   const raw = event.path || event.requestContext?.path || '/';
-  return String(raw).split('?')[0].replace(/\/$/, '') || '/';
+  let p = String(raw).split('?')[0].replace(/\/$/, '') || '/';
+  // 网关「路径透传」关闭时，/api 前缀可能被剥离；两种形态都归一化。
+  if (!p.startsWith('/api/') && /^\/(auth-|zhihu-)/.test(p)) p = `/api${p}`;
+  return p;
 }
 
 function getQuery(event) {
