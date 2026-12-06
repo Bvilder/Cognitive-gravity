@@ -196,7 +196,6 @@ ${memoryHint(ctx.memory)}
           temperature: 0.95,
           top_p: 0.95,
           max_tokens: 700,
-          reasoning_effort: 'no_think',
           response_format: { type: 'json_object' },
         }),
       });

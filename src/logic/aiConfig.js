@@ -20,8 +20,8 @@ export const AI_CONFIG = {
   // ② 端点。境内用 tokenhub，境外用 tokenhub-intl，通常不用改
   baseUrl: 'https://tokenhub.tencentmaas.com/v1',
 
-  // ③ 模型名。TokenHub 上 Hy3 的模型 ID
-  model: 'hy3',
+  // ③ 模型名。TokenHub 上的模型 ID（deepseek-flash 速度快、支持 JSON 输出）
+  model: 'deepseek/deepseek-flash',
 
   // ④ 是否启用真实 AI：有 key 才启用，没有就走本地兜底
   enabled: !!envKey,
