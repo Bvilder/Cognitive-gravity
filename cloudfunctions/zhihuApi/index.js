@@ -1,0 +1,304 @@
+'use strict';
+// =============================================================
+// 心引力 · 知乎 OAuth / 开放平台 云函数（腾讯云 CloudBase）
+// 通过 HTTP 网关暴露 /api/auth-* 与 /api/zhihu-* 六个路由。
+//
+// 与 Vercel 版 api/*.js 的区别：
+//   1. 无进程内 session Map —— 云函数多实例下不可靠。
+//      改为「服务端加密的无状态会话」：token 内容含知乎 access_token，
+//      但用 ACCESS_SECRET 派生的 AES-256-GCM 密钥加密，浏览器只持有一段密文，
+//      既保持无状态，又不让浏览器接触明文 Token。
+//   2. state 同样自签名（HMAC + 时间戳），无需服务端存储，防 CSRF。
+//   3. CORS 显式放行 Authorization 头，供前端 Bearer 调用。
+// =============================================================
+
+const crypto = require('crypto');
+
+const APP_ID = process.env.ZHIHU_OAUTH_APP_ID || '';
+const APP_KEY = process.env.ZHIHU_OAUTH_APP_KEY || '';
+const REDIRECT_URI = process.env.ZHIHU_OAUTH_REDIRECT_URI || '';
+const ACCESS_SECRET = process.env.ZHIHU_ACCESS_SECRET || '';
+const FRONT_URL = (process.env.ZHIHU_FRONT_URL || '/').replace(/\/$/, '');
+
+const CONFIGURED = !!(APP_ID && APP_KEY && REDIRECT_URI && ACCESS_SECRET);
+const KEY = crypto.createHash('sha256').update(ACCESS_SECRET || 'dev-only-insecure-key').digest();
+
+const AUTH_URL = 'https://www.zhihu.com/oauth/authorize';
+const TOKEN_URL = 'https://api.zhihu.com/oauth/token';
+const PROFILE_URL = 'https://openapi.zhihu.com/user';
+const DEV_BASE = 'https://developer.zhihu.com/api/v1';
+const SESSION_TTL = 7 * 24 * 3600 * 1000;
+
+// ---------- 加密会话 ----------
+function seal(obj) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(obj), 'utf8'), cipher.final()]);
+  return `${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${enc.toString('base64url')}`;
+}
+
+function open(token) {
+  try {
+    const [iv, tag, enc] = String(token).split('.').map(s => Buffer.from(s, 'base64url'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', KEY, iv);
+    decipher.setAuthTag(tag);
+    return JSON.parse(Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function hmac(data) {
+  return crypto.createHmac('sha256', KEY).update(data).digest('base64url');
+}
+
+function makeState() {
+  const raw = `${Date.now()}.${crypto.randomBytes(12).toString('base64url')}`;
+  return `${raw}.${hmac(raw)}`;
+}
+
+function verifyState(state) {
+  const parts = String(state || '').split('.');
+  if (parts.length !== 3) return false;
+  const [ts, nonce, sig] = parts;
+  if (Math.abs(Date.now() - Number(ts)) > 10 * 60 * 1000) return false;
+  return hmac(`${ts}.${nonce}`) === sig;
+}
+
+// ---------- HTTP 网关事件适配 ----------
+function lowerHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) out[k.toLowerCase()] = v;
+  return out;
+}
+
+function getEventPath(event) {
+  const raw = event.path || event.requestContext?.path || '/';
+  return String(raw).split('?')[0].replace(/\/$/, '') || '/';
+}
+
+function getQuery(event) {
+  const q = event.queryStringParameters || event.queryString || {};
+  const out = {};
+  for (const [k, v] of Object.entries(q || {})) {
+    out[k] = Array.isArray(v) ? v[v.length - 1] : v;
+  }
+  return out;
+}
+
+function getBearer(event) {
+  const auth = lowerHeaders(event.headers).authorization || '';
+  const m = /^Bearer\s+(.+)$/i.exec(auth);
+  return m ? m[1].trim() : '';
+}
+
+function corsHeaders(event) {
+  const origin = lowerHeaders(event.headers).origin || '';
+  // 优先回显配置的前端源（去掉路径），未配置时回显请求源，都没有才用通配。
+  let allow = origin || '*';
+  if (FRONT_URL && FRONT_URL !== '/') {
+    const m = /^(https?:\/\/[^/]+)/i.exec(FRONT_URL);
+    if (m) allow = m[1];
+  }
+  const h = {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+    'Access-Control-Max-Age': '86400',
+  };
+  if (allow !== '*') h['Access-Control-Allow-Credentials'] = 'true';
+  return h;
+}
+
+function reply(event, statusCode, data, extra = {}) {
+  return {
+    statusCode,
+    headers: {
+      ...corsHeaders(event),
+      'Content-Type': 'application/json; charset=utf-8',
+      ...extra,
+    },
+    body: JSON.stringify(data),
+  };
+}
+
+function redirect(event, location, extra = {}) {
+  return {
+    statusCode: 302,
+    headers: { ...corsHeaders(event), Location: location, ...extra },
+    body: '',
+  };
+}
+
+function sessionFrom(event) {
+  const raw = getBearer(event);
+  if (!raw) return null;
+  const s = open(raw);
+  if (!s || (s.expiresAt && Date.now() > s.expiresAt)) return null;
+  return s;
+}
+
+// ---------- 路由 ----------
+function startAuth(event) {
+  if (!CONFIGURED) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED', message: '知乎凭证未配置' });
+  const state = makeState();
+  const params = new URLSearchParams({
+    client_id: APP_ID,
+    redirect_uri: REDIRECT_URI,
+    response_type: 'code',
+    scope: 'user',
+    state,
+  });
+  return redirect(event, `${AUTH_URL}?${params.toString()}`);
+}
+
+async function callback(event) {
+  const q = getQuery(event);
+  const code = q.code || '';
+  const state = q.state || '';
+  if (!code) return reply(event, 400, { error: 'NO_CODE' });
+  if (!verifyState(state)) return reply(event, 400, { error: 'STATE_MISMATCH' });
+
+  try {
+    const tokenRes = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: APP_ID,
+        client_secret: APP_KEY,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT_URI,
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    const token = tokenData.access_token || tokenData.token || tokenData.data?.access_token;
+    if (!token) return reply(event, 401, { error: 'TOKEN_EXCHANGE_FAILED', detail: tokenData.message || '' });
+
+    const profileRes = await fetch(PROFILE_URL, { headers: { Authorization: `Bearer ${token}` } });
+    const profile = await profileRes.json();
+    const uid = profile.uid ?? profile.data?.uid;
+    if (!uid) return reply(event, 401, { error: 'PROFILE_INVALID' });
+
+    // uid 是 int64，必须无损：以字符串保存，绝不先转 Number
+    const safeProfile = {
+      uid: String(uid),
+      hashId: profile.hash_id || '',
+      name: profile.fullname || '知乎用户',
+      avatar: profile.avatar_path || '',
+      headline: profile.headline || '',
+      description: profile.description || '',
+    };
+    const expiresAt = tokenData.expires_in
+      ? Date.now() + Number(tokenData.expires_in) * 1000
+      : Date.now() + SESSION_TTL;
+    const session = seal({ token, expiresAt, profile: safeProfile });
+
+    // token 放 URL fragment：不经网关、不进日志；前端读取后立即清除。
+    const front = FRONT_URL && FRONT_URL !== '/' ? FRONT_URL : '/';
+    return redirect(event, `${front}/#zhihu_session=${encodeURIComponent(session)}`);
+  } catch (e) {
+    return reply(event, 500, { error: 'OAUTH_ERROR', message: String(e?.message || e) });
+  }
+}
+
+function me(event) {
+  const s = sessionFrom(event);
+  if (!s) return reply(event, 200, { loggedIn: false, configured: CONFIGURED });
+  return reply(event, 200, { loggedIn: true, configured: CONFIGURED, profile: s.profile });
+}
+
+function logout(event) {
+  // 无状态会话：由前端清除本地密文即可，服务端无需撤销。
+  return reply(event, 200, { ok: true });
+}
+
+async function userData(event, endpoint, query) {
+  const s = sessionFrom(event);
+  if (!s) return reply(event, 401, { error: 'LOGIN_REQUIRED' });
+  if (!ACCESS_SECRET) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED' });
+
+  const params = new URLSearchParams(query);
+  const url = `${DEV_BASE}/user/${endpoint}?${params.toString()}`;
+  try {
+    const r = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${ACCESS_SECRET}`,
+        'X-OAuth-Token': s.token,
+        'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+        'Content-Type': 'application/json',
+      },
+    });
+    const data = await r.json();
+    return reply(event, r.status, data);
+  } catch (e) {
+    return reply(event, 502, { error: 'ZHIHU_UPSTREAM_ERROR', message: String(e?.message || e) });
+  }
+}
+
+const PUBLIC_PATHS = {
+  hot: '/hot',
+  search: '/search/zhihu',
+  global: '/search/global',
+  answer: '/answer',
+};
+
+async function publicApi(event, kind, query) {
+  if (!ACCESS_SECRET) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED' });
+  const path = PUBLIC_PATHS[kind];
+  if (!path) return reply(event, 400, { error: 'UNKNOWN_KIND' });
+  const params = new URLSearchParams(query);
+  try {
+    const r = await fetch(`${DEV_BASE}${path}?${params.toString()}`, {
+      headers: {
+        Authorization: `Bearer ${ACCESS_SECRET}`,
+        'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+        'Content-Type': 'application/json',
+      },
+    });
+    const data = await r.json();
+    return reply(event, r.status, data);
+  } catch (e) {
+    return reply(event, 502, { error: 'ZHIHU_UPSTREAM_ERROR', message: String(e?.message || e) });
+  }
+}
+
+const USER_ALLOW = new Set([
+  'contents',
+  'followees',
+  'favorites/recent',
+  'favorites/lists',
+  'favorites/items',
+]);
+
+// ---------- 云函数入口 ----------
+exports.main = async (event = {}) => {
+  const method = String(event.httpMethod || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
+    return { statusCode: 204, headers: corsHeaders(event), body: '' };
+  }
+
+  const path = getEventPath(event);
+  const query = getQuery(event);
+
+  if (path === '/api/auth-zhihu') return startAuth(event);
+  if (path === '/api/auth-callback') return callback(event);
+  if (path === '/api/auth-me') return me(event);
+  if (path === '/api/auth-logout') return logout(event);
+
+  if (path === '/api/zhihu-public') {
+    if (method !== 'GET') return reply(event, 405, { error: 'METHOD_NOT_ALLOWED' });
+    return publicApi(event, query.kind || '', query);
+  }
+
+  if (path === '/api/zhihu-user') {
+    if (method !== 'GET') return reply(event, 405, { error: 'METHOD_NOT_ALLOWED' });
+    const endpoint = query.endpoint || '';
+    if (!USER_ALLOW.has(endpoint)) return reply(event, 400, { error: 'INVALID_ENDPOINT' });
+    const rest = { ...query };
+    delete rest.endpoint;
+    return userData(event, endpoint, rest);
+  }
+
+  return reply(event, 404, { error: 'NOT_FOUND', path });
+};

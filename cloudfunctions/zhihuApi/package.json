@@ -1,0 +1,7 @@
+{
+  "name": "xinyinli-zhihu-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "心引力知乎 OAuth 与开放平台代理云函数（CloudBase HTTP 网关触发）",
+  "main": "index.js"
+}

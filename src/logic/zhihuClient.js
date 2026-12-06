@@ -7,12 +7,13 @@
 // =============================================================
 
 const HOT_CACHE_KEY = 'cgc.zhihu.hotCache.v1';
+const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
-/** 调后端 /api/zhihu-public；凭证未配置或无网络时返回 null */
+/** 调后端 /api/zhihu-public（CloudBase 网关或同源 /api）；失败返回 null */
 async function viaProxy(kind, query = {}) {
   try {
     const params = new URLSearchParams({ kind, ...query });
-    const r = await fetch(`/api/zhihu-public?${params}`, { credentials: 'include' });
+    const r = await fetch(`${API_BASE}/api/zhihu-public?${params}`);
     if (!r.ok) return null;
     const d = await r.json();
     if (d?.error) return null;

@@ -67,21 +67,50 @@ npm run preview    # 预览构建结果
 ```
 ZHIHU_OAUTH_APP_ID=
 ZHIHU_OAUTH_APP_KEY=
-ZHIHU_OAUTH_REDIRECT_URI=https://你的域名/api/auth-callback
+ZHIHU_OAUTH_REDIRECT_URI=https://网关域名/api/auth-callback
 ZHIHU_ACCESS_SECRET=
-VITE_ZHIHU_LOGIN_ENABLED=true     # 前端开关，凭证就绪后打开
-ZHIHU_FRONT_URL=https://你的域名   # 回调后跳回的前端地址
+ZHIHU_FRONT_URL=https://静态站域名   # 云函数环境变量：回调后跳回的前端
+VITE_API_BASE=https://网关域名       # 前端环境变量：CloudBase 网关访问路径
+VITE_ZHIHU_LOGIN_ENABLED=true        # 前端开关，凭证就绪后打开
 ```
 
 **实现的知乎能力**：
 - OAuth 登录（`GET openapi.zhihu.com/user`，只拿昵称/头像/介绍）
 - 授权即入驻：创作列表、关注、收藏 → 初始化四星域强度
 - 漂流瓶回声：热榜、知乎搜索、全网搜索、直答，三层兜底（后端代理 → 宿主注入 → 占位）
-- 所有 Token 留在服务端 HttpOnly Cookie 会话，浏览器不接触；`uid` 按 int64 无损处理
+- 所有明文 Token 只留在服务端；浏览器只持有用 `ZHIHU_ACCESS_SECRET` 派生的 AES-256-GCM 加密会话密文，无法读取；`uid` 按 int64 无损处理
 
 > 本人全文/评论/统计接口仅限 Access Secret 所属账号，不能代授权用户读取，因此授权用户只取列表与摘要。
 
-**本地联调**：OAuth 回调需公网 HTTPS，建议直接部署 Vercel 后联调；本地 `npm run dev` 下登录入口默认隐藏。
+**本地联调**：OAuth 回调需公网 HTTPS，建议部署后联调；本地 `npm run dev` 下登录入口默认隐藏。
+
+## 腾讯云 CloudBase 部署
+
+静态网站托管只托管 `dist/`，**不会执行 `api/` 里的 Vercel Function**。要跑真实知乎登录，需把 `cloudfunctions/zhihuApi/` 单独部署为云函数并挂 HTTP 网关。
+
+### 1. 静态网站托管（前端）
+
+在「静态网站托管 → Git 平台部署」选择 `Bvilder/Cognitive-gravity` / `main`，填写：
+
+| 字段 | 值 |
+|---|---|
+| 项目框架 | 其他 |
+| 运行环境 | Node.js 18 |
+| 目标目录 | `/` |
+| 安装命令 | `npm install` |
+| 构建命令 | `npm run build` |
+| 输出目录 | `dist` |
+| 环境变量 | `VITE_AI_KEY`、`VITE_API_BASE=<网关路径>`、`VITE_ZHIHU_LOGIN_ENABLED=true` |
+
+### 2. 云函数 + HTTP 网关（后端）
+
+1. 新建云函数 `zhihuApi`，运行时 Node.js 18，入口 `index.js`，上传 `cloudfunctions/zhihuApi/` 整个目录。
+2. 云函数环境变量填：`ZHIHU_OAUTH_APP_ID`、`ZHIHU_OAUTH_APP_KEY`、`ZHIHU_OAUTH_REDIRECT_URI`、`ZHIHU_ACCESS_SECRET`、`ZHIHU_FRONT_URL=<静态站域名>`。
+3. HTTP 网关新建服务，路径 `/api/*` 全部指向 `zhihuApi`。
+4. 把网关访问路径（形如 `https://xxx.service.tcloudbase.com/xxx`）填回静态托管的环境变量 `VITE_API_BASE`，重新部署前端。
+5. 知乎后台登记的 `redirect_uri` 必须等于 `ZHIHU_OAUTH_REDIRECT_URI`，且指向网关的 `/api/auth-callback`。
+
+> 回调 token 放在 URL `#fragment` 中，前端读取后立即清除，不经网关、不进日志。
 
 ## 配置 AI（可选）
 
@@ -111,10 +140,14 @@ cognitive-gravity/
 ├── index.html
 ├── vite.config.js / tailwind.config.js / postcss.config.js / vercel.json
 ├── .env.example                # 环境变量模板（AI key + 知乎 OAuth）
-├── api/                        # Serverless Functions（知乎 OAuth 与开放平台代理）
+├── api/                        # Vercel Serverless Functions（同源部署备用）
 │   ├── _zhihu.js               # 公共模块：会话/授权/数据代理
 │   ├── auth-zhihu.js / auth-callback.js / auth-me.js / auth-logout.js
 │   └── zhihu-user.js / zhihu-public.js
+├── cloudfunctions/
+│   └── zhihuApi/               # 腾讯云 CloudBase 云函数（HTTP 网关触发）
+│       ├── index.js            # 六个路由 + 加密无状态会话
+│       └── package.json
 └── src/
     ├── main.jsx / App.jsx      # 入口：初识页 → 活星系主界面
     ├── index.css               # 全局样式、按钮/卡片系统、动画

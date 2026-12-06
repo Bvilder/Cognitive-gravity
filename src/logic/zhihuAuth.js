@@ -1,20 +1,57 @@
 // =============================================================
 // zhihuAuth.js —— 知乎登录态 + 授权即入驻
-// 后端 /api/auth-* 由 Serverless Function 提供；凭证未配置时自动降级为访客。
-// 浏览器不接触任何知乎 Token，只拿应用自己的 HttpOnly 会话 Cookie。
+// 后端由 CloudBase 云函数 zhihuApi 经 HTTP 网关提供（Vercel 版 api/*.js 亦可复用）。
+// 浏览器只保存一段服务端加密的会话密文（localStorage），不接触任何明文知乎 Token。
+// 网关地址由 VITE_API_BASE 配置；留空则走同源 /api（本地 dev / Vercel）。
 // =============================================================
 
+const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 const API = {
-  me: '/api/auth-me',
-  login: '/api/auth-zhihu',
-  logout: '/api/auth-logout',
-  user: '/api/zhihu-user',
+  me: `${API_BASE}/api/auth-me`,
+  login: `${API_BASE}/api/auth-zhihu`,
+  logout: `${API_BASE}/api/auth-logout`,
+  user: `${API_BASE}/api/zhihu-user`,
 };
+
+const SESSION_KEY = 'cgc.zhihu.session.v1';
+
+function getToken() {
+  try { return window.localStorage.getItem(SESSION_KEY) || ''; } catch { return ''; }
+}
+
+function setToken(token) {
+  try { window.localStorage.setItem(SESSION_KEY, token); } catch {}
+}
+
+function clearToken() {
+  try { window.localStorage.removeItem(SESSION_KEY); } catch {}
+}
+
+function authHeaders() {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** 回调后 token 以 #zhihu_session= 形式回到前端，读取并立即从地址栏清除。 */
+function consumeHashToken() {
+  if (typeof window === 'undefined') return;
+  const hash = window.location.hash || '';
+  if (!hash.includes('zhihu_session=')) return;
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const token = params.get('zhihu_session');
+  if (token) setToken(token);
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+
+consumeHashToken();
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', consumeHashToken);
+}
 
 /** 查询当前登录态。未配置 / 未登录都返回 { loggedIn:false }，不抛错。 */
 export async function getZhihuSession() {
   try {
-    const r = await fetch(API.me, { credentials: 'include' });
+    const r = await fetch(API.me, { headers: authHeaders() });
     if (!r.ok) return { loggedIn: false, configured: false };
     return await r.json();
   } catch {
@@ -22,15 +59,16 @@ export async function getZhihuSession() {
   }
 }
 
-/** 跳转知乎授权（由后端 302 到知乎） */
+/** 跳转知乎授权（由云函数 302 到知乎） */
 export function loginWithZhihu() {
   window.location.href = API.login;
 }
 
-/** 退出登录 */
+/** 退出登录：无状态会话，清除本地密文即可 */
 export async function logoutZhihu() {
+  clearToken();
   try {
-    await fetch(API.logout, { method: 'POST', credentials: 'include' });
+    await fetch(API.logout, { method: 'POST' });
   } catch {}
 }
 
@@ -51,7 +89,7 @@ export async function buildGalaxyFromZhihu() {
   const safeFetch = async (endpoint, extra = {}) => {
     try {
       const params = new URLSearchParams({ endpoint, ...extra });
-      const r = await fetch(`${API.user}?${params}`, { credentials: 'include' });
+      const r = await fetch(`${API.user}?${params}`, { headers: authHeaders() });
       if (!r.ok) return [];
       const d = await r.json();
       const data = d?.Data || d?.data || {};
