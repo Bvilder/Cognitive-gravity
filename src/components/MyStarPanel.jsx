@@ -643,14 +643,13 @@ export default function MyStarPanel({ star, onClose }) {
   const [streak, setStreak] = useState(() => careStreak());
   const [wish, setWish] = useState(() => wishState());
   const [zoneIdx, setZoneIdx] = useState(0);
-  const [lvPreview, setLvPreview] = useState(null); // null=自动；1~4=手动预览熟练度
   const canvasRef = useRef(null);
   const offsetRef = useRef(0);
   const tweenRef = useRef(null);
   const dragRef = useRef(null);
   const dataRef = useRef({ summary });
 
-  dataRef.current = { summary, lvPreview };
+  dataRef.current = { summary };
 
   const stage = stageOf(summary.domains);
   const narration = starNarration(summary.domains, star.name);
@@ -674,7 +673,7 @@ export default function MyStarPanel({ star, onClose }) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (w === 0 || h === 0) return;
       const t = performance.now() / 1000;
-      const { summary, lvPreview } = dataRef.current;
+      const { summary } = dataRef.current;
 
       const tw = tweenRef.current;
       if (tw) {
@@ -719,13 +718,13 @@ export default function MyStarPanel({ star, onClose }) {
         const k = DOMAIN_KEYS[i];
         const e = clamp((summary.domains[k] || 0) / 120, 0, 1);
         const rgb = DOMAINS[k].rgb;
-        const lv = lvPreview || energyToProficiency(summary.domains[k]);
+        const lv = energyToProficiency(summary.domains[k]);
         const g = GROWTH_BY_LEVEL[lv - 1];
 
         ZONE_DRAW[i](ctx, x0, w, bandTop, bandH, e, t, rgb, g, lv);
 
-        // 能量低则压暗（克制）；预览模式下按预览等级还原亮度，让 Lv1-4 差异真实可见
-        const dim = lvPreview ? (1 - lv / 4) * 0.32 : (e < 1 ? (1 - e) * 0.5 : 0);
+        // 能量低则压暗（克制）
+        const dim = e < 1 ? (1 - e) * 0.5 : 0;
         if (dim > 0) {
           ctx.fillStyle = `rgba(3,4,12,${dim})`;
           ctx.fillRect(x0, bandTop, w, bandH);
@@ -835,25 +834,6 @@ export default function MyStarPanel({ star, onClose }) {
       <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(18px,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-[460px]">
           <p className="mb-2 text-center text-[12px] leading-relaxed text-gray-300">{narration}</p>
-
-          {/* 熟练度预览：实时查看 Lv1-4 的星球效果 */}
-          <div className="glass mb-2 flex items-center rounded-2xl p-1.5">
-            <span className="shrink-0 px-2 text-[11px] text-gray-400">预览</span>
-            {[null, 1, 2, 3, 4].map((v) => {
-              const active = lvPreview === v;
-              const label = v === null ? '自动' : `Lv${v}`;
-              return (
-                <button
-                  key={label}
-                  onClick={() => setLvPreview(v)}
-                  className={'flex-1 rounded-xl py-1.5 text-center text-[12px] font-semibold transition active:scale-95 ' + (active ? 'text-white' : 'text-gray-400')}
-                  style={active ? { background: 'rgba(255,255,255,0.16)', boxShadow: '0 0 12px rgba(160,190,255,0.25)' } : undefined}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
 
           <div className="glass mb-2 flex rounded-2xl p-1.5">
             {ZONES.map((z, i) => {
