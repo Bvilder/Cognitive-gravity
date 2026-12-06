@@ -104,11 +104,13 @@ VITE_ZHIHU_LOGIN_ENABLED=true        # 前端开关，凭证就绪后打开
 
 ### 2. 云函数 + HTTP 网关（后端）
 
-1. 新建云函数 `zhihuApi`，运行时 Node.js 18，入口 `index.js`，上传 `cloudfunctions/zhihuApi/` 整个目录。
-2. 云函数环境变量填：`ZHIHU_OAUTH_APP_ID`、`ZHIHU_OAUTH_APP_KEY`、`ZHIHU_OAUTH_REDIRECT_URI`、`ZHIHU_ACCESS_SECRET`、`ZHIHU_FRONT_URL=<静态站域名>`。
-3. HTTP 网关新建服务，路径 `/api/*` 全部指向 `zhihuApi`。
-4. 把网关访问路径（形如 `https://xxx.service.tcloudbase.com/xxx`）填回静态托管的环境变量 `VITE_API_BASE`，重新部署前端。
+1. 新建 **HTTP 云函数（WEB 型）** `zhihuApi`，运行时 Node.js 18。上传 `cloudfunctions/zhihuApi/` 整个目录——必须包含 `scf_bootstrap`（LF 换行、0755）和 `server.js`，缺 `scf_bootstrap` 会报 `entry spec is invalid`。
+2. 云函数环境变量填：`ZHIHU_OAUTH_APP_ID`、`ZHIHU_OAUTH_APP_KEY`、`ZHIHU_OAUTH_REDIRECT_URI`、`ZHIHU_FRONT_URL=<静态站域名>`。`ZHIHU_ACCESS_SECRET` 只有需要「授权即入驻」读列表时才填，登录本身不需要。
+3. HTTP 网关新建服务，路径 `/api` 指向 `zhihuApi`，**开启路径透传**、关闭身份认证。
+4. 把网关访问路径填回静态托管的环境变量 `VITE_API_BASE`，重新部署前端。
 5. 知乎后台登记的 `redirect_uri` 必须等于 `ZHIHU_OAUTH_REDIRECT_URI`，且指向网关的 `/api/auth-callback`。
+
+> ⚠️ **域名必须逐字符核对**：环境 ID 中常见的 `d8d2bf105187d5` 容易被误抄成 `d8d2bf105187d5d`（多一个 d）。域名错一个字符，前端会跳到不存在的环境并报 `INVALID_ENV`。以云开发控制台「环境管理」显示的环境 ID 为准。
 
 > 回调 token 放在 URL `#fragment` 中，前端读取后立即清除，不经网关、不进日志。
 

@@ -20,8 +20,11 @@ const REDIRECT_URI = process.env.ZHIHU_OAUTH_REDIRECT_URI || '';
 const ACCESS_SECRET = process.env.ZHIHU_ACCESS_SECRET || '';
 const FRONT_URL = (process.env.ZHIHU_FRONT_URL || '/').replace(/\/$/, '');
 
-const CONFIGURED = !!(APP_ID && APP_KEY && REDIRECT_URI && ACCESS_SECRET);
-const KEY = crypto.createHash('sha256').update(ACCESS_SECRET || 'dev-only-insecure-key').digest();
+// OAuth 登录只需要前三项；Access Secret 仅「授权即入驻」读列表时才需要，
+// 因此不应阻塞登录。会话加密密钥独立取 SESSION_SECRET，未配则用 Access Secret 兜底。
+const SESSION_SECRET = process.env.SESSION_SECRET || ACCESS_SECRET || 'xinyinli-session-key';
+const CONFIGURED = !!(APP_ID && APP_KEY && REDIRECT_URI);
+const KEY = crypto.createHash('sha256').update(SESSION_SECRET).digest();
 
 const AUTH_URL = 'https://openapi.zhihu.com/authorize';
 const TOKEN_URL = 'https://openapi.zhihu.com/access_token';
@@ -321,20 +324,5 @@ exports.main = async (event = {}) => {
     return userData(event, endpoint, rest);
   }
 
-  // 带 __debug 时回显 event 顶层字段（不回显 headers 值），用于排查网关 event 结构。
-  if (query.__debug) {
-    return reply(event, 404, {
-      error: 'NOT_FOUND',
-      path,
-      keys: Object.keys(event),
-      probe: {
-        path: event.path,
-        ctxPath: event.requestContext?.path,
-        httpPath: event.requestContext?.http?.path,
-        rawPath: event.rawPath,
-        url: event.url,
-      },
-    });
-  }
   return reply(event, 404, { error: 'NOT_FOUND', path });
 };
