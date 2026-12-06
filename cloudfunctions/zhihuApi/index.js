@@ -265,18 +265,30 @@ async function userData(event, endpoint, query) {
   }
 }
 
+// 官方 HTTP 接口：https://developer.zhihu.com/api/v1/content/{hot_list,zhihu_search,global_search}
+// 直答是独立的 POST /v1/chat/completions，走 aiChat 之外的专用分支。
 const PUBLIC_PATHS = {
-  hot: '/hot',
-  search: '/search/zhihu',
-  global: '/search/global',
-  answer: '/answer',
+  hot: '/content/hot_list',
+  search: '/content/zhihu_search',
+  global: '/content/global_search',
+};
+
+// 官方 Query 用首字母大写；前端传的是小写，这里做映射。
+const QUERY_KEYS = {
+  hot: { limit: 'Limit' },
+  search: { query: 'Query', count: 'Count', offset: 'Offset', searchDb: 'SearchDb' },
+  global: { query: 'Query', count: 'Count', offset: 'Offset', searchDb: 'SearchDb' },
 };
 
 async function publicApi(event, kind, query) {
   if (!ACCESS_SECRET) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED' });
   const path = PUBLIC_PATHS[kind];
   if (!path) return reply(event, 400, { error: 'UNKNOWN_KIND' });
-  const params = new URLSearchParams(query);
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined || v === null) continue;
+    params.set(QUERY_KEYS[kind]?.[k] || k, String(v));
+  }
   try {
     const r = await fetch(`${DEV_BASE}${path}?${params.toString()}`, {
       headers: {
