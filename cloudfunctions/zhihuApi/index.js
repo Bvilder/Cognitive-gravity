@@ -300,6 +300,72 @@ const USER_ALLOW = new Set([
   'favorites/items',
 ]);
 
+// ---------- AI 代理 ----------
+// TokenHub 不允许浏览器直连（CORS），由云函数服务端转发。
+// key 从云函数环境变量 VITE_AI_KEY 读取，前端不再暴露。
+const AI_KEY = String(process.env.VITE_AI_KEY || '').trim();
+const AI_BASE = 'https://tokenhub.tencentmaas.com/v1';
+const AI_MODEL = 'deepseek/deepseek-flash';
+
+async function aiChat(event) {
+  if (!AI_KEY) return reply(event, 503, { error: 'AI_NOT_CONFIGURED' });
+  let body = {};
+  try {
+    body = typeof event.body === 'string' ? JSON.parse(event.body) : (event.body || {});
+  } catch {
+    return reply(event, 400, { error: 'INVALID_BODY' });
+  }
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (!messages.length) return reply(event, 400, { error: 'NO_MESSAGES' });
+
+  try {
+    const r = await fetch(`${AI_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${AI_KEY}`,
+      },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        messages,
+        temperature: body.temperature ?? 0.95,
+        top_p: body.top_p ?? 0.95,
+        max_tokens: body.max_tokens ?? 700,
+      }),
+    });
+    const text = await r.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+    // 上游返回非 JSON（网络/网关错误页）时透传，让前端能识别失败
+    if (!payload || !payload.choices) {
+      return {
+        statusCode: r.status,
+        headers: { ...corsHeaders(event), 'Content-Type': 'application/json; charset=utf-8' },
+        body: text,
+      };
+    }
+    // 模型自由输出纯文本时，包装成前端 parseReply 能识别的 JSON 结构
+    const msg = payload.choices[0]?.message || {};
+    let content = msg.content || '';
+    if (content && !/"text"\s*:/.test(content)) {
+      const escaped = JSON.stringify(content);
+      content = `{"text":${escaped},"emotion":"neutral","intensity":0.5}`;
+      payload.choices[0].message.content = content;
+    }
+    return {
+      statusCode: r.status,
+      headers: { ...corsHeaders(event), 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify(payload),
+    };
+  } catch (e) {
+    return reply(event, 502, { error: 'AI_UPSTREAM_ERROR', message: String(e?.message || e) });
+  }
+}
+
 // ---------- 云函数入口 ----------
 exports.main = async (event = {}) => {
   const method = String(event.httpMethod || 'GET').toUpperCase();
@@ -314,6 +380,11 @@ exports.main = async (event = {}) => {
   if (path === '/api/auth-callback') return callback(event);
   if (path === '/api/auth-me') return me(event);
   if (path === '/api/auth-logout') return logout(event);
+
+  if (path === '/api/llm/chat/completions') {
+    if (method !== 'POST') return reply(event, 405, { error: 'METHOD_NOT_ALLOWED' });
+    return aiChat(event);
+  }
 
   if (path === '/api/zhihu-public') {
     if (method !== 'GET') return reply(event, 405, { error: 'METHOD_NOT_ALLOWED' });

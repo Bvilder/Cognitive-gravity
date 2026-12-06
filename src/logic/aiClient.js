@@ -173,7 +173,9 @@ ${memoryHint(ctx.memory)}
 
   // 关思考（no_think）：用户没时间等模型思考，速度和体验优先。
   // 回复质量靠 system prompt 里的人设与进攻型铁律保证，不靠思考过程。
-  const endpoint = `${location.protocol}//${location.host}/api/llm/chat/completions`;
+  // AI 走云函数网关代理（TokenHub 不允许浏览器直连，CORS 会失败）。
+  const apiBase = String(import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+  const endpoint = `${apiBase}/api/llm/chat/completions`;
 
   // 模型偶尔会吐一句"抱歉我无法回答"这类拒答，当成正常 text 显示出来就很突兀。
   // 命中这些就当作失败重试，而不是把它当成星灵的回复。
@@ -188,7 +190,6 @@ ${memoryHint(ctx.memory)}
         signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${AI_CONFIG.apiKey}`,
         },
         body: JSON.stringify({
           model: AI_CONFIG.model,
