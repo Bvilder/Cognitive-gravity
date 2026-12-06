@@ -242,7 +242,9 @@ export async function zhihuDirectAnswer(question, context = {}) {
   // ① 后端代理：知乎直答
   const proxy = await viaProxy('answer', { query: String(question || '').slice(0, 300) });
   if (proxy) {
-    const text = proxy.answer || proxy.Answer || proxy.text || proxy.content || (typeof proxy === 'string' ? proxy : '');
+    const text = proxy.answer || proxy.Answer || proxy.text || proxy.content
+      || proxy?.raw?.choices?.[0]?.message?.content
+      || (typeof proxy === 'string' ? proxy : '');
     if (text) return String(text);
   }
 

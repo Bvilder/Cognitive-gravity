@@ -280,6 +280,39 @@ const QUERY_KEYS = {
   global: { query: 'Query', count: 'Count', offset: 'Offset', searchDb: 'SearchDb' },
 };
 
+// 知乎直答：POST https://developer.zhihu.com/v1/chat/completions
+// 用 Access Secret Bearer 鉴权，模型档位 zhida-fast-1p5（快速、省钱）。
+async function zhihuAnswer(event, query) {
+  if (!ACCESS_SECRET) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED' });
+  let body = {};
+  try {
+    body = typeof event.body === 'string' ? JSON.parse(event.body) : (event.body || {});
+  } catch {}
+  const question = String(query.query || body.query || '').slice(0, 300);
+  if (!question) return reply(event, 400, { error: 'NO_QUESTION' });
+
+  try {
+    const r = await fetch('https://developer.zhihu.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${ACCESS_SECRET}`,
+        'X-Request-Timestamp': String(Math.floor(Date.now() / 1000)),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'zhida-fast-1p5',
+        messages: [{ role: 'user', content: question }],
+        stream: false,
+      }),
+    });
+    const data = await r.json();
+    const text = data?.choices?.[0]?.message?.content || '';
+    return reply(event, r.status, { answer: text, raw: data });
+  } catch (e) {
+    return reply(event, 502, { error: 'ZHIHU_ANSWER_ERROR', message: String(e?.message || e) });
+  }
+}
+
 async function publicApi(event, kind, query) {
   if (!ACCESS_SECRET) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED' });
   const path = PUBLIC_PATHS[kind];
@@ -399,6 +432,7 @@ exports.main = async (event = {}) => {
   }
 
   if (path === '/api/zhihu-public') {
+    if (query.kind === 'answer') return zhihuAnswer(event, query);
     if (method !== 'GET') return reply(event, 405, { error: 'METHOD_NOT_ALLOWED' });
     return publicApi(event, query.kind || '', query);
   }

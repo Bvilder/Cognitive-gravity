@@ -10,7 +10,7 @@ import {
 } from '../logic/bottleStore.js';
 import { DOMAINS, EMOTION_DOMAIN } from '../logic/galaxy.js';
 import { addStar } from '../logic/galaxyStore.js';
-import { fetchHotTopics, searchZhihuDiscussions } from '../logic/zhihuClient.js';
+import { fetchHotTopics, searchZhihuDiscussions, zhihuDirectAnswer } from '../logic/zhihuClient.js';
 import { checkAIReplies, generateBottleReply, generateStarEcho } from '../logic/bottleAi.js';
 import { primeAudio, playBottleThrow, playBottleCatch } from '../logic/sound.js';
 
@@ -47,6 +47,7 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
   const [echoLoading, setEchoLoading] = useState(false);
   const [discussions, setDiscussions] = useState([]);
   const [discussionLoading, setDiscussionLoading] = useState(false);
+  const [zhidaAnswer, setZhidaAnswer] = useState('');
   const [replyLoading, setReplyLoading] = useState(false);
   const [thought, setThought] = useState('');
   const [starReply, setStarReply] = useState(null);
@@ -210,13 +211,20 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
     setEcho(null);
     setEchoLoading(true);
     setDiscussionLoading(true);
+    setZhidaAnswer('');
     setToast('你的瓶子正漂向星空… ✦');
 
+    // 知乎讨论 + 直答并行：星灵回信之外，再带来知乎上的真实视角
     let disc = [];
+    let ans = '';
     try {
-      disc = await searchZhihuDiscussions(text, 3);
+      [disc, ans] = await Promise.all([
+        searchZhihuDiscussions(text, 3).catch(() => []),
+        zhihuDirectAnswer(`请结合知乎上的真实讨论，回应这句话并给出有参考价值的看法：${text}`).catch(() => ''),
+      ]);
     } catch {}
     setDiscussions(disc);
+    if (ans) setZhidaAnswer(ans);
     setDiscussionLoading(false);
 
     sendBottle({ text, emotion, type: 'normal', discussions: disc });
@@ -456,6 +464,14 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
                       {echo.source === 'fallback' ? ' · 温柔兜底' : ''}
                     </div>
                     <p className="text-[14px] leading-relaxed text-gray-100">{echo.text}</p>
+                  </div>
+                )}
+                {zhidaAnswer && (
+                  <div className="mt-5 rounded-2xl p-4" style={{ background: 'rgba(255,196,107,0.06)', border: '1px solid rgba(255,196,107,0.18)' }}>
+                    <div className="mb-2 text-[11px] font-semibold" style={{ color: '#ffc46b' }}>
+                      ◈ 知乎直答 · 另一种看法
+                    </div>
+                    <p className="text-[13px] leading-relaxed text-gray-200">{zhidaAnswer}</p>
                   </div>
                 )}
                 {discussions.length > 0 && (
