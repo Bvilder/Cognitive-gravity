@@ -27,6 +27,18 @@ function clearToken() {
   try { window.localStorage.removeItem(SESSION_KEY); } catch {}
 }
 
+const JUST_LOGGED_KEY = 'cgc.zhihu.justLogged.v1';
+/** 回调刚落地时返回 true，供 App 跳过序章直接进入星系；读取后清除，避免刷新后重复跳。 */
+export function didJustLoginWithZhihu() {
+  try {
+    if (window.sessionStorage.getItem(JUST_LOGGED_KEY) !== '1') return false;
+    window.sessionStorage.removeItem(JUST_LOGGED_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function authHeaders() {
   const token = getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -39,7 +51,10 @@ function consumeHashToken() {
   if (!hash.includes('zhihu_session=')) return;
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   const token = params.get('zhihu_session');
-  if (token) setToken(token);
+  if (token) {
+    setToken(token);
+    try { window.sessionStorage.setItem(JUST_LOGGED_KEY, '1'); } catch {}
+  }
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
 }
 
