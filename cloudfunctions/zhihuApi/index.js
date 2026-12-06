@@ -23,8 +23,8 @@ const FRONT_URL = (process.env.ZHIHU_FRONT_URL || '/').replace(/\/$/, '');
 const CONFIGURED = !!(APP_ID && APP_KEY && REDIRECT_URI && ACCESS_SECRET);
 const KEY = crypto.createHash('sha256').update(ACCESS_SECRET || 'dev-only-insecure-key').digest();
 
-const AUTH_URL = 'https://www.zhihu.com/oauth/authorize';
-const TOKEN_URL = 'https://api.zhihu.com/oauth/token';
+const AUTH_URL = 'https://openapi.zhihu.com/authorize';
+const TOKEN_URL = 'https://openapi.zhihu.com/access_token';
 const PROFILE_URL = 'https://openapi.zhihu.com/user';
 const DEV_BASE = 'https://developer.zhihu.com/api/v1';
 const SESSION_TTL = 7 * 24 * 3600 * 1000;
@@ -143,10 +143,9 @@ function startAuth(event) {
   if (!CONFIGURED) return reply(event, 503, { error: 'ZHIHU_NOT_CONFIGURED', message: '知乎凭证未配置' });
   const state = makeState();
   const params = new URLSearchParams({
-    client_id: APP_ID,
+    app_id: APP_ID,
     redirect_uri: REDIRECT_URI,
     response_type: 'code',
-    scope: 'user',
     state,
   });
   return redirect(event, `${AUTH_URL}?${params.toString()}`);
@@ -154,26 +153,29 @@ function startAuth(event) {
 
 async function callback(event) {
   const q = getQuery(event);
-  const code = q.code || '';
-  const state = q.state || '';
+  // 实测回调参数为 authorization_code；兼容旧文档里的 code。
+  const code = q.authorization_code || q.code || '';
   if (!code) return reply(event, 400, { error: 'NO_CODE' });
-  if (!verifyState(state)) return reply(event, 400, { error: 'STATE_MISMATCH' });
+  // 实测知乎不回传 state；带了则校验，未带则放行（不可因此阻断登录）。
+  const state = q.state || '';
+  if (state && !verifyState(state)) return reply(event, 400, { error: 'STATE_MISMATCH' });
 
   try {
+    const form = new URLSearchParams();
+    form.set('app_id', APP_ID);
+    form.set('app_key', APP_KEY);
+    form.set('grant_type', 'authorization_code');
+    form.set('redirect_uri', REDIRECT_URI);
+    form.set('code', code);
     const tokenRes = await fetch(TOKEN_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: APP_ID,
-        client_secret: APP_KEY,
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: REDIRECT_URI,
-      }),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
     });
     const tokenData = await tokenRes.json();
+    // code:20000 是知乎的成功码，不能当错误处理
     const token = tokenData.access_token || tokenData.token || tokenData.data?.access_token;
-    if (!token) return reply(event, 401, { error: 'TOKEN_EXCHANGE_FAILED', detail: tokenData.message || '' });
+    if (!token) return reply(event, 401, { error: 'TOKEN_EXCHANGE_FAILED', detail: tokenData.message || tokenData.data || '' });
 
     const profileRes = await fetch(PROFILE_URL, { headers: { Authorization: `Bearer ${token}` } });
     const profile = await profileRes.json();
