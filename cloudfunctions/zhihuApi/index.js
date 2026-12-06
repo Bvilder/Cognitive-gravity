@@ -73,15 +73,31 @@ function lowerHeaders(headers) {
 }
 
 function getEventPath(event) {
-  const raw = event.path || event.requestContext?.path || '/';
-  let p = String(raw).split('?')[0].replace(/\/$/, '') || '/';
-  // 网关「路径透传」关闭时，/api 前缀可能被剥离；两种形态都归一化。
-  if (!p.startsWith('/api/') && /^\/(auth-|zhihu-)/.test(p)) p = `/api${p}`;
-  return p;
+  // CloudBase 网关 event 形态不固定，按优先级从多个字段里挖真实路径。
+  const candidates = [
+    event.path,
+    event.requestContext?.path,
+    event.requestContext?.http?.path,
+    event.context?.path,
+    event.rawPath,
+    event.url,
+    event.requestContext?.requestUri,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string' || !raw.startsWith('/')) continue;
+    let p = raw.split('?')[0].replace(/\/$/, '') || '';
+    if (!p || p === '/') continue;
+    if (!p.startsWith('/api/') && /^\/(auth-|zhihu-)/.test(p)) p = `/api${p}`;
+    return p;
+  }
+  return '/';
 }
 
 function getQuery(event) {
-  const q = event.queryStringParameters || event.queryString || {};
+  // 官方 HTTP 事件字段为 queryStringParameters，兼容部分网关的 queryString。
+  const raw = event.queryStringParameters || event.queryString || {};
+  if (typeof raw === 'string') return Object.fromEntries(new URLSearchParams(raw));
+  const q = raw || {};
   const out = {};
   for (const [k, v] of Object.entries(q || {})) {
     out[k] = Array.isArray(v) ? v[v.length - 1] : v;
@@ -305,5 +321,20 @@ exports.main = async (event = {}) => {
     return userData(event, endpoint, rest);
   }
 
+  // 带 __debug 时回显 event 顶层字段（不回显 headers 值），用于排查网关 event 结构。
+  if (query.__debug) {
+    return reply(event, 404, {
+      error: 'NOT_FOUND',
+      path,
+      keys: Object.keys(event),
+      probe: {
+        path: event.path,
+        ctxPath: event.requestContext?.path,
+        httpPath: event.requestContext?.http?.path,
+        rawPath: event.rawPath,
+        url: event.url,
+      },
+    });
+  }
   return reply(event, 404, { error: 'NOT_FOUND', path });
 };
