@@ -47,6 +47,8 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
   const [echoLoading, setEchoLoading] = useState(false);
   const [discussions, setDiscussions] = useState([]);
   const [discussionLoading, setDiscussionLoading] = useState(false);
+  const [showAllDiscussions, setShowAllDiscussions] = useState(false);
+  const [expandedBottle, setExpandedBottle] = useState(false);
   const [zhidaAnswer, setZhidaAnswer] = useState('');
   const [replyLoading, setReplyLoading] = useState(false);
   const [thought, setThought] = useState('');
@@ -211,6 +213,7 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
     setEcho(null);
     setEchoLoading(true);
     setDiscussionLoading(true);
+    setShowAllDiscussions(false);
     setZhidaAnswer('');
     setToast('你的瓶子正漂向星空… ✦');
 
@@ -261,6 +264,7 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
     setTimeout(() => {
       playBottleCatch(); // 捞到瓶子的清脆叮咚
       const b = fishBottle(undefined, topic);
+      setExpandedBottle(false);
       setOpened({ ...b, discussions: disc });
       setBottles(loadBottles());
       setThought('');
@@ -477,13 +481,22 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
                 {discussions.length > 0 && (
                   <div className="mt-5">
                     <div className="mb-2 text-[11px] font-semibold text-gray-400">知乎上，也有人正在聊这件事</div>
-                    {discussions.map((d) => (
+                    {(showAllDiscussions ? discussions : discussions.slice(0, 1)).map((d) => (
                       <div key={d.id} className="mb-2 rounded-xl px-3 py-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                         <div className="text-[12px] font-medium text-blue-200">{d.question}</div>
                         <p className="mt-1 text-[11px] leading-relaxed text-gray-400">{d.excerpt}</p>
                         <div className="mt-1 text-[10px] text-gray-600">{d.author} · {d.votes || 0} 赞同</div>
                       </div>
                     ))}
+                    {discussions.length > 1 && (
+                      <button
+                        onClick={() => setShowAllDiscussions((v) => !v)}
+                        className="mt-1 w-full rounded-xl py-2 text-center text-[11px] font-medium transition active:scale-95"
+                        style={{ background: 'rgba(111,180,255,0.08)', border: '1px solid rgba(111,180,255,0.18)', color: '#8fc4ff' }}
+                      >
+                        {showAllDiscussions ? '收起' : `显示更多知乎和你同频的人（还有 ${discussions.length - 1} 条）`}
+                      </button>
+                    )}
                   </div>
                 )}
               </>
@@ -541,12 +554,21 @@ export default function BottlePanel({ onClose, onBottleReceived }) {
                 {opened.discussions?.length > 0 && (
                   <div className="mb-3 text-left">
                     <div className="mb-1.5 text-[11px] font-semibold text-gray-400">知乎上，大家怎么看</div>
-                    {opened.discussions.map((d) => (
+                    {(expandedBottle ? opened.discussions : opened.discussions.slice(0, 1)).map((d) => (
                       <div key={d.id} className="mb-1.5 rounded-xl px-3 py-2" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                         <div className="text-[11px] font-medium text-blue-200">{d.question}</div>
                         <p className="mt-0.5 text-[10px] leading-snug text-gray-500">{d.excerpt}</p>
                       </div>
                     ))}
+                    {opened.discussions.length > 1 && (
+                      <button
+                        onClick={() => setExpandedBottle((v) => !v)}
+                        className="mt-1 w-full rounded-xl py-1.5 text-center text-[11px] font-medium transition active:scale-95"
+                        style={{ background: 'rgba(111,180,255,0.08)', border: '1px solid rgba(111,180,255,0.18)', color: '#8fc4ff' }}
+                      >
+                        {expandedBottle ? '收起' : `显示更多知乎和你同频的人（还有 ${opened.discussions.length - 1} 条）`}
+                      </button>
+                    )}
                   </div>
                 )}
 
