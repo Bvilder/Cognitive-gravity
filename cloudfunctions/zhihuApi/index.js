@@ -14,11 +14,12 @@
 
 const crypto = require('crypto');
 
-const APP_ID = process.env.ZHIHU_OAUTH_APP_ID || '';
-const APP_KEY = process.env.ZHIHU_OAUTH_APP_KEY || '';
-const REDIRECT_URI = process.env.ZHIHU_OAUTH_REDIRECT_URI || '';
-const ACCESS_SECRET = process.env.ZHIHU_ACCESS_SECRET || '';
-const FRONT_URL = (process.env.ZHIHU_FRONT_URL || '/').replace(/\/$/, '');
+// 环境变量常因控制台复制粘贴带入空白/Tab，统一 trim 后再使用。
+const APP_ID = String(process.env.ZHIHU_OAUTH_APP_ID || '').trim();
+const APP_KEY = String(process.env.ZHIHU_OAUTH_APP_KEY || '').trim();
+const REDIRECT_URI = String(process.env.ZHIHU_OAUTH_REDIRECT_URI || '').trim();
+const ACCESS_SECRET = String(process.env.ZHIHU_ACCESS_SECRET || '').trim();
+const FRONT_URL = (String(process.env.ZHIHU_FRONT_URL || '/').trim() || '/').replace(/\/$/, '');
 
 // OAuth 登录只需要前三项；Access Secret 仅「授权即入驻」读列表时才需要，
 // 因此不应阻塞登录。会话加密密钥独立取 SESSION_SECRET，未配则用 Access Secret 兜底。
