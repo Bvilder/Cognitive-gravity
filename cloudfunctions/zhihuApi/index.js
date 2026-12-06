@@ -144,11 +144,14 @@ function reply(event, statusCode, data, extra = {}) {
   };
 }
 
-function redirect(event, location, extra = {}) {
+// CloudBase HTTP 云函数网关对 302 + Location 处理有兼容问题（DATA_PLANE_INVALID_REQUEST），
+// 因此不用 302：授权入口返回 JSON 由前端跳转；回调返回 HTML 由浏览器自动跳转。
+function htmlRedirect(location) {
+  const safe = String(location).replace(/</g, '&lt;');
   return {
-    statusCode: 302,
-    headers: { ...corsHeaders(event), Location: location, ...extra },
-    body: '',
+    statusCode: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    body: `<!doctype html><html><head><meta charset="utf-8"><title>正在进入心引力…</title></head><body style="font-family:sans-serif;text-align:center;padding:40px;color:#333"><p>授权成功，正在回到星球…</p><script>location.replace(${JSON.stringify(location)})</script><noscript><a href="${safe}">点此继续</a></noscript></body></html>`,
   };
 }
 
@@ -170,7 +173,8 @@ function startAuth(event) {
     response_type: 'code',
     state,
   });
-  return redirect(event, `${AUTH_URL}?${params.toString()}`);
+  // 返回授权 URL，由前端执行 location.href，绕开网关 302 兼容问题。
+  return reply(event, 200, { url: `${AUTH_URL}?${params.toString()}` });
 }
 
 async function callback(event) {
@@ -220,7 +224,7 @@ async function callback(event) {
 
     // token 放 URL fragment：不经网关、不进日志；前端读取后立即清除。
     const front = FRONT_URL && FRONT_URL !== '/' ? FRONT_URL : '/';
-    return redirect(event, `${front}/#zhihu_session=${encodeURIComponent(session)}`);
+    return htmlRedirect(`${front}/#zhihu_session=${encodeURIComponent(session)}`);
   } catch (e) {
     return reply(event, 500, { error: 'OAUTH_ERROR', message: String(e?.message || e) });
   }

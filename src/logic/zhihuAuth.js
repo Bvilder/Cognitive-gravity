@@ -59,8 +59,17 @@ export async function getZhihuSession() {
   }
 }
 
-/** 跳转知乎授权（由云函数 302 到知乎） */
-export function loginWithZhihu() {
+/** 跳转知乎授权：云函数返回授权 URL，前端自行跳转（避开网关 302 兼容问题） */
+export async function loginWithZhihu() {
+  try {
+    const r = await fetch(API.login);
+    const d = await r.json();
+    if (d?.url) {
+      window.location.href = d.url;
+      return;
+    }
+  } catch {}
+  // 兼容旧版后端：直接跳转让后端 302
   window.location.href = API.login;
 }
 
