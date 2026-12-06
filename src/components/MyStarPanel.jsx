@@ -7,6 +7,7 @@ import { monthlySummary } from '../logic/moodStats.js';
 import { careStreak } from '../logic/bodyCare.js';
 import { wishState } from '../logic/wish.js';
 import StarDetail from './StarDetail.jsx';
+import StarReport from './StarReport.jsx';
 
 function fmt(ts) {
   const d = new Date(ts);
@@ -636,6 +637,7 @@ export default function MyStarPanel({ star, onClose }) {
   const [detailId, setDetailId] = useState(null);
   const [showStars, setShowStars] = useState(false);
   const [showAchievements, setShowAchievements] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [insight, setInsight] = useState(() => insightOverview());
   const [mood, setMood] = useState(() => monthlySummary());
   const [streak, setStreak] = useState(() => careStreak());
@@ -877,7 +879,16 @@ export default function MyStarPanel({ star, onClose }) {
             })}
           </div>
 
-          <button onClick={() => setShowStars((v) => !v)} className="glass w-full rounded-2xl px-4 py-2.5 text-left text-[12px] text-gray-200">
+          <button
+            onClick={() => setShowReport(true)}
+            className="mb-2 w-full rounded-2xl px-4 py-3 text-left text-[13px] font-semibold transition active:scale-[0.98]"
+            style={{ background: 'linear-gradient(135deg, rgba(111,165,230,0.22), rgba(165,140,225,0.18))', border: '1px solid rgba(160,190,255,0.4)', color: '#dce9ff', boxShadow: '0 0 18px rgba(111,165,230,0.18)' }}
+          >
+            <span className="mr-2">📖 我的星图总结</span>
+            <span className="text-[11px] font-normal text-blue-200/70">这一年，你和星球的故事 →</span>
+          </button>
+
+          <button onClick={() => setShowStars((v) => !v)} className="glass mb-2 w-full rounded-2xl px-4 py-2.5 text-left text-[12px] text-gray-200">
             <span className="mr-2">✦ 因你而生的恒星</span>
             <span className="text-gray-500">{summary.stars.length} 颗 {showStars ? '▲' : '▼'}</span>
           </button>
@@ -957,6 +968,8 @@ export default function MyStarPanel({ star, onClose }) {
 
         </div>
       </div>
+
+      {showReport && <StarReport star={star} onClose={() => setShowReport(false)} />}
 
       {detailId && (
         <StarDetail

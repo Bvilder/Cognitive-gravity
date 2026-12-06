@@ -16,7 +16,7 @@ import { loadProgress, renameStar } from '../logic/progressStore.js';
 import { starColorById } from '../logic/star.js';
 import { getZhihuSession, buildGalaxyFromZhihu, logoutZhihu } from '../logic/zhihuAuth.js';
 
-const INTRO_KEY = 'cgc.intro.v1';
+const INTRO_KEY = 'cgc.intro.v2'; // v2：加入功能引导（我的星球 / 漂流瓶 / 能力解锁）
 const QUIZ_HINT_KEY = 'cgc.quiz.hint.v1'; // 首次进入引导用户使用「此刻」
 
 // =============================================================

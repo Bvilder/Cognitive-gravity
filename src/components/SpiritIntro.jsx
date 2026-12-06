@@ -43,17 +43,48 @@ const MY_STAR = {
   prompt: '给它起个名字吧，以后它就带着这个名字，陪你很久很久。',
 };
 
+// 「我的星球」之后的功能引导：告诉用户这里都能干什么。
+const GUIDE_PAGES = [
+  {
+    key: 'mystar',
+    icon: '🪐',
+    label: '先认识一下',
+    title: '你的星球，会替你记着',
+    desc: '点顶部的星球，进去看看：雪漠、溪流、萤火林、山峰四片风景，会随着你的状态长大。每做成一件事，星球上就多一颗恒星；攒够了还能翻一页「我的星图总结」，像年度报告一样看看这一年。',
+    chips: ['四意象会生长', 'Lv1–4 预览', '星图年报'],
+  },
+  {
+    key: 'bottle',
+    icon: '🍾',
+    label: '还有这里',
+    title: '漂流瓶：把说不出口的话放走',
+    desc: '底部 Dock 的「漂流瓶」，可以投出一句心事，也可以捞到别人的瓶子。星灵会认真回信，知乎上的真实讨论会成为回声。你的一次共鸣，会在星空里凝成一颗新的星。',
+    chips: ['投出心事', '捞取共鸣', '知乎回声'],
+  },
+  {
+    key: 'ability',
+    icon: '✨',
+    label: '最后一件',
+    title: '聊得越多，能做的越多',
+    desc: '和星灵聊天会积累羁绊值。到 25 就会解锁它的专属能力：栖的心情日志、汐的关系星图、焰的目标与习惯、眠的慢下来。还有「此刻」三问，帮你快速找到此刻最懂你的那个。',
+    chips: ['羁绊 25 解锁', '四项专属能力', '此刻三问匹配'],
+  },
+];
+const TOTAL_PAGES = SPIRIT_KEYS.length + 1 + GUIDE_PAGES.length; // 4 星灵 + 我的星球 + 3 功能页
+
 export default function SpiritIntro({ star, onDone }) {
   const [idx, setIdx] = useState(0);
   const [name, setName] = useState(star?.name || '');
-  const isMyStar = idx >= SPIRIT_KEYS.length;
-  const sp = isMyStar ? null : SPIRITS[SPIRIT_KEYS[idx]];
-  const info = isMyStar ? null : INTRO[SPIRIT_KEYS[idx]];
+  const isMyStar = idx === SPIRIT_KEYS.length;
+  const guideIdx = idx > SPIRIT_KEYS.length ? idx - (SPIRIT_KEYS.length + 1) : -1;
+  const guide = guideIdx >= 0 ? GUIDE_PAGES[guideIdx] : null;
+  const sp = idx < SPIRIT_KEYS.length ? SPIRITS[SPIRIT_KEYS[idx]] : null;
+  const info = idx < SPIRIT_KEYS.length ? INTRO[SPIRIT_KEYS[idx]] : null;
   const starColor = starColorById(star?.colorId);
-  const accentHex = isMyStar ? starColor.hex : sp.hex;
+  const accentHex = guide ? '#8fb8ff' : (isMyStar ? starColor.hex : sp.hex);
 
   const next = () => {
-    if (idx < SPIRIT_KEYS.length) setIdx(idx + 1);
+    if (idx < TOTAL_PAGES - 1) setIdx(idx + 1);
     else onDone(name);
   };
   const skip = () => onDone('');
@@ -61,7 +92,28 @@ export default function SpiritIntro({ star, onDone }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-md">
       <div className="flex w-full max-w-[420px] flex-col items-center px-6 text-center">
-        {isMyStar ? (
+        {guide ? (
+          // —— 功能引导：我的星球 / 漂流瓶 / 能力解锁 ——
+          <div key={`guide-${guide.key}`} className="animate-fade-up flex w-full flex-col items-center">
+            <div className="animate-float mb-7 flex h-24 w-24 items-center justify-center rounded-full text-[42px]"
+              style={{ background: 'radial-gradient(circle at 40% 35%, rgba(210,230,255,0.25), rgba(111,165,230,0.08))', border: '1px solid rgba(160,190,255,0.35)', boxShadow: '0 0 30px rgba(111,165,230,0.25)' }}>
+              {guide.icon}
+            </div>
+            <div className="mb-1 text-[11px] tracking-[0.35em] text-gray-400">{guide.label}</div>
+            <h2 className="mb-4 text-[25px] font-extrabold" style={{ color: accentHex, textShadow: `0 0 18px ${accentHex}66` }}>
+              {guide.title}
+            </h2>
+            <p className="mb-5 text-[14px] leading-[1.9] text-gray-300">{guide.desc}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {guide.chips.map(chip => (
+                <span key={chip} className="rounded-full px-3 py-1.5 text-[11px]"
+                  style={{ color: accentHex, border: `1px solid ${accentHex}44`, background: `${accentHex}12` }}>
+                  {chip}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : isMyStar ? (
           // —— 我的星球：介绍 + 起名 ——
           <>
             <div key="orb-star" className="animate-fade-up mb-7">
@@ -142,19 +194,19 @@ export default function SpiritIntro({ star, onDone }) {
           </>
         )}
 
-        {/* 进度点：4 星灵 + 1 我的星球 */}
-        <div className="mt-9 flex gap-2">
+        {/* 进度点：4 星灵 + 1 我的星球 + 3 功能引导 */}
+        <div className="mt-9 flex flex-wrap justify-center gap-2">
           {SPIRIT_KEYS.map((k, i) => (
-            <span
-              key={k}
-              className="h-1.5 rounded-full transition-all duration-300"
-              style={{ width: i === idx ? 24 : 8, background: i === idx ? SPIRITS[k].hex : 'rgba(255,255,255,0.18)' }}
-            />
+            <span key={k} className="h-1.5 rounded-full transition-all duration-300"
+              style={{ width: i === idx ? 24 : 8, background: i === idx ? SPIRITS[k].hex : 'rgba(255,255,255,0.18)' }} />
           ))}
-          <span
-            className="h-1.5 rounded-full transition-all duration-300"
-            style={{ width: isMyStar ? 24 : 8, background: isMyStar ? starColor.hex : 'rgba(255,255,255,0.18)' }}
-          />
+          <span className="h-1.5 rounded-full transition-all duration-300"
+            style={{ width: isMyStar ? 24 : 8, background: isMyStar ? starColor.hex : 'rgba(255,255,255,0.18)' }} />
+          {GUIDE_PAGES.map((g, i) => {
+            const gi = SPIRIT_KEYS.length + 1 + i;
+            return <span key={g.key} className="h-1.5 rounded-full transition-all duration-300"
+              style={{ width: gi === idx ? 24 : 8, background: gi === idx ? '#8fb8ff' : 'rgba(255,255,255,0.18)' }} />;
+          })}
         </div>
 
         {/* 按钮 */}
@@ -167,7 +219,7 @@ export default function SpiritIntro({ star, onDone }) {
             className="btn-primary flex-[1.5] rounded-2xl py-3 text-[15px] font-bold"
             style={{ color: '#f2f6ff', borderColor: `${accentHex}66`, background: `linear-gradient(180deg, ${accentHex}2a, ${accentHex}14)`, boxShadow: `0 0 20px ${accentHex}3a` }}
           >
-            {isMyStar ? '完成' : '下一位'}
+            {idx === TOTAL_PAGES - 1 ? '开始探索' : '下一位'}
           </button>
         </div>
       </div>

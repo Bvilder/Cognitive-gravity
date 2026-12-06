@@ -1,4 +1,4 @@
-# 认知引力 · Cognitive Gravity
+# 心引力 · Cognitive Gravity
 
 一个把「情绪记录」变成「养一片星空」的 AI 陪伴应用。
 
